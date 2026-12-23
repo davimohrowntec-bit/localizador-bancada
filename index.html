@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Localizador de Componentes - Bancada</title>
+    <!-- Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- SheetJS (xlsx) via CDN para leitura de arquivos Excel .xlsx no navegador -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <!-- Fonte Inter e JetBrains Mono (para códigos) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet">
+    <!-- Estilos customizados -->
+    <link rel="stylesheet" href="styles.css">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 min-h-screen transition-colors duration-200 flex flex-col">
+
+    <!-- Notificação Toast (substitui alert) -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 hidden transform transition-all duration-300 translate-y-4 opacity-0 max-w-sm">
+        <div id="toastInner" class="bg-slate-900 dark:bg-slate-800 text-white px-4 py-3 rounded-xl shadow-2xl border border-slate-700 flex items-center gap-3">
+            <span id="toastIcon" class="text-lg">ℹ️</span>
+            <p id="toastMessage" class="text-sm font-medium"></p>
+        </div>
+    </div>
+
+    <!-- Cabeçalho Superior -->
+    <header class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-500">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-extrabold tracking-tight leading-tight">
+                        Localizador de Componentes <span class="text-emerald-500 hidden sm:inline">— Bancada</span>
+                    </h1>
+                    <p id="headerStatus" class="text-xs text-slate-500 dark:text-slate-400">Nenhum arquivo carregado</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <!-- Botão para expandir/recolher painel de upload -->
+                <button id="toggleUploadBtn" onclick="toggleUploadPanel()" class="px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition flex items-center gap-2">
+                    <svg class="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+                    </svg>
+                    <span class="hidden sm:inline">Planilhas</span>
+                </button>
+                <!-- Toggle Tema Claro / Escuro -->
+                <button onclick="toggleTheme()" title="Alternar Tema" class="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition">
+                    <svg id="themeIconSun" class="w-5 h-5 text-amber-400 hidden dark:block" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
+                    </svg>
+                    <svg id="themeIconMoon" class="w-5 h-5 text-slate-600 block dark:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Conteúdo Principal -->
+    <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 flex-1">
+
+        <!-- Painel Retrátil de Upload / Atualização das Planilhas -->
+        <section id="uploadPanel" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm transition-all">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                <div>
+                    <h2 class="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Importar / Atualizar Planilhas (.xlsx)</h2>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Os dados são processados no navegador e salvos automaticamente no <code class="px-1 py-0.5 rounded bg-slate-200 dark:bg-slate-800">localStorage</code>.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button onclick="loadSampleData()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 hover:bg-amber-500/25 transition">
+                        ⚡ Carregar Dados de Exemplo (AMP V3)
+                    </button>
+                    <button onclick="clearAllData()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 hover:bg-rose-500/20 transition">
+                        Limpar Cache
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- Card Upload BOM -->
+                <label class="group cursor-pointer flex items-center justify-between p-4 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-emerald-500 dark:hover:border-emerald-500 bg-slate-50 dark:bg-slate-950/50 transition">
+                    <div class="flex items-center gap-3.5 min-w-0">
+                        <div class="w-11 h-11 rounded-xl bg-blue-500/15 text-blue-500 flex items-center justify-center shrink-0">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                            </svg>
+                        </div>
+                        <div class="min-w-0">
+                            <p class="font-bold text-sm text-slate-800 dark:text-slate-100">1. Planilha BOM (.xlsx)</p>
+                            <p id="bomStatusText" class="text-xs text-slate-500 dark:text-slate-400 truncate">Ex: Bill of Materials-50_030_XXXX AMP V3.xlsx</p>
+                        </div>
+                    </div>
+                    <span class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white group-hover:bg-blue-500 transition shrink-0 ml-2">Selecionar</span>
+                    <input type="file" id="bomFileInput" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleBOMUpload(event)">
+                </label>
+
+                <!-- Card Upload Estoque -->
+                <label class="group cursor-pointer flex items-center justify-between p-4 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-emerald-500 dark:hover:border-emerald-500 bg-slate-50 dark:bg-slate-950/50 transition">
+                    <div class="flex items-center gap-3.5 min-w-0">
+                        <div class="w-11 h-11 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
+                            </svg>
+                        </div>
+                        <div class="min-w-0">
+                            <p class="font-bold text-sm text-slate-800 dark:text-slate-100">2. Planilha de Estoque (.xlsx)</p>
+                            <p id="stockStatusText" class="text-xs text-slate-500 dark:text-slate-400 truncate">Ex: CONTROLE_COMPONENTES_ELETRÔNCA_ESTOQUE_OWNTEC_v13.xlsx</p>
+                        </div>
+                    </div>
+                    <span class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white group-hover:bg-emerald-500 transition shrink-0 ml-2">Selecionar</span>
+                    <input type="file" id="stockFileInput" accept=".xlsx,.xls" class="hidden" onchange="handleStockUpload(event)">
+                </label>
+            </div>
+            <div id="lastUpdatedBar" class="mt-3 pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 hidden">
+                <span id="lastUpdatedText">Última atualização: --</span>
+                <span id="statsSummaryText"></span>
+            </div>
+        </section>
+
+        <!-- Barra de Busca Gigante (Foco em Bancada) -->
+        <section class="relative">
+            <div class="relative flex items-center">
+                <div class="absolute left-5 text-slate-400 pointer-events-none">
+                    <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                    </svg>
+                </div>
+                <input
+                    id="searchInput"
+                    type="text"
+                    autofocus
+                    autocomplete="off"
+                    placeholder="Digite o Designator (ex: C1, C1A, R10, U1) ou Part Number..."
+                    class="w-full pl-16 pr-24 py-5 sm:py-6 text-xl sm:text-3xl font-mono font-bold rounded-2xl bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-700 focus:border-emerald-500 dark:focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/20 outline-none shadow-lg transition placeholder:text-slate-400 placeholder:font-sans placeholder:text-lg sm:placeholder:text-2xl placeholder:font-normal"
+                >
+                <button
+                    id="clearSearchBtn"
+                    onclick="clearSearch()"
+                    class="hidden absolute right-4 px-3 py-2 rounded-xl text-sm font-bold bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition"
+                >
+                    Limpar
+                </button>
+            </div>
+            <!-- Sugestões rápidas de Designator -->
+            <div id="quickMatches" class="mt-2 flex flex-wrap gap-2"></div>
+        </section>
+
+        <!-- Card de Resultado em Destaque -->
+        <section id="resultCardContainer" class="min-h-[200px]">
+            <!-- Estado Inicial / Vazio -->
+            <div id="emptyStateCard" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8 sm:p-12 text-center shadow-sm">
+                <div class="w-16 h-16 mx-auto rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-3xl mb-4">🔍</div>
+                <h3 class="text-xl font-bold text-slate-800 dark:text-slate-100">Pronto para a bancada!</h3>
+                <p class="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto mt-2">
+                    Digite um <strong>Designator</strong> (ex: <code class="font-mono text-emerald-500">C1</code>) no campo acima para ver o <strong>Código de Estoque</strong> e o <strong>Código Nomus</strong> em tamanho gigante.
+                </p>
+                <div id="noDataWarning" class="mt-5 inline-flex flex-col sm:flex-row items-center gap-3 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs sm:text-sm">
+                    <span>💡 Você ainda não carregou as planilhas `.xlsx`. Clique em <strong>Carregar Dados de Exemplo</strong> para testar agora.</span>
+                </div>
+            </div>
+
+            <!-- Card Ativo de Resultado -->
+            <div id="activeResultCard" class="hidden bg-white dark:bg-slate-900 rounded-3xl border-2 border-emerald-500/40 shadow-2xl overflow-hidden transition-all">
+                <!-- Topo do Card: Designator + Status + Botão Soldado -->
+                <div class="bg-slate-50 dark:bg-slate-800/60 px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
+                    <div class="flex items-center gap-4">
+                        <span id="resDesignator" class="px-4 py-1.5 rounded-xl bg-blue-600 text-white font-mono text-2xl sm:text-3xl font-extrabold tracking-wide shadow">C1</span>
+                        <div>
+                            <p class="text-xs uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400">Part Number (Comment)</p>
+                            <p id="resComment" class="font-mono text-lg sm:text-2xl font-bold text-slate-900 dark:text-white break-all">EEEFK1V221P</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span id="resMatchBadge" class="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider"></span>
+                        <button id="toggleSolderedBtn" onclick="toggleCurrentSoldered()" class="px-5 py-2.5 rounded-xl font-bold text-sm sm:text-base transition flex items-center gap-2 shadow-md">
+                            <!-- preenchido via JS -->
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Corpo Principal: CÓDIGO ESTOQUE (Gigante) e CÓDIGO NOMUS -->
+                <div class="p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+                    <!-- Código de Estoque (Destaque Máximo) -->
+                    <div class="lg:col-span-6 bg-emerald-500/10 border-2 border-emerald-500/40 rounded-2xl p-6 text-center flex flex-col justify-center">
+                        <span class="text-xs sm:text-sm font-extrabold uppercase tracking-[0.2em] text-emerald-600 dark:text-emerald-400 mb-2">
+                            Código de Estoque (Gaveta / Posição)
+                        </span>
+                        <div id="resStockCode" class="font-mono text-6xl sm:text-7xl lg:text-8xl font-extrabold text-emerald-600 dark:text-emerald-400 tracking-wider code-glow leading-none my-2 select-all">
+                            4A09
+                        </div>
+                        <button onclick="copyText('resStockCode', 'Código de Estoque')" class="mt-2 mx-auto text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:underline opacity-80">
+                            Copiar código
+                        </button>
+                    </div>
+
+                    <!-- Código Nomus (Destaque Secundário) -->
+                    <div class="lg:col-span-6 bg-slate-100 dark:bg-slate-800/80 border-2 border-slate-300 dark:border-slate-700 rounded-2xl p-6 text-center flex flex-col justify-center">
+                        <span class="text-xs sm:text-sm font-extrabold uppercase tracking-[0.2em] text-slate-500 dark:text-slate-400 mb-2">
+                            Código Nomus
+                        </span>
+                        <div id="resNomusCode" class="font-mono text-4xl sm:text-5xl font-extrabold text-slate-900 dark:text-white tracking-wide leading-tight my-3 select-all break-all">
+                            54_002_0038
+                        </div>
+                        <button onclick="copyText('resNomusCode', 'Código Nomus')" class="mt-2 mx-auto text-xs font-semibold text-slate-600 dark:text-slate-300 hover:underline opacity-80">
+                            Copiar código
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Detalhes Técnicos -->
+                <div class="px-6 sm:px-8 pb-6 grid grid-cols-2 sm:grid-cols-4 gap-4">
+                    <div class="bg-slate-50 dark:bg-slate-800/40 rounded-xl p-3.5 border border-slate-200 dark:border-slate-800">
+                        <p class="text-[11px] uppercase font-bold text-slate-500 dark:text-slate-400">Qtd. em Estoque</p>
+                        <p id="resStockQty" class="font-mono text-xl font-extrabold text-slate-900 dark:text-white mt-0.5">--</p>
+                    </div>
+                    <div class="bg-slate-50 dark:bg-slate-800/40 rounded-xl p-3.5 border border-slate-200 dark:border-slate-800">
+                        <p class="text-[11px] uppercase font-bold text-slate-500 dark:text-slate-400">Aba / Categoria</p>
+                        <p id="resCategory" class="font-mono text-base font-bold text-slate-800 dark:text-slate-200 mt-1 truncate">--</p>
+                    </div>
+                    <div class="bg-slate-50 dark:bg-slate-800/40 rounded-xl p-3.5 border border-slate-200 dark:border-slate-800">
+                        <p class="text-[11px] uppercase font-bold text-slate-500 dark:text-slate-400">Footprint (BOM)</p>
+                        <p id="resFootprint" class="font-mono text-base font-bold text-slate-800 dark:text-slate-200 mt-1 truncate">--</p>
+                    </div>
+                    <div class="bg-slate-50 dark:bg-slate-800/40 rounded-xl p-3.5 border border-slate-200 dark:border-slate-800">
+                        <p class="text-[11px] uppercase font-bold text-slate-500 dark:text-slate-400">Qtd. na BOM</p>
+                        <p id="resBomQty" class="font-mono text-xl font-extrabold text-slate-900 dark:text-white mt-0.5">--</p>
+                    </div>
+                </div>
+
+                <!-- Descrições Completas & Observações -->
+                <div class="px-6 sm:px-8 pb-6 space-y-3">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
+                            <p class="text-[11px] uppercase font-bold text-blue-500 mb-1">Descrição na BOM</p>
+                            <p id="resBomDesc" class="text-sm text-slate-700 dark:text-slate-300">--</p>
+                        </div>
+                        <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
+                            <p class="text-[11px] uppercase font-bold text-emerald-500 mb-1">Descrição no Estoque</p>
+                            <p id="resStockDesc" class="text-sm text-slate-700 dark:text-slate-300">--</p>
+                        </div>
+                    </div>
+                    <div id="resObsBox" class="hidden p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-2.5">
+                        <span class="text-amber-500 text-lg leading-none">⚠️</span>
+                        <div>
+                            <p class="text-[11px] uppercase font-bold text-amber-600 dark:text-amber-400">Observação do Estoque</p>
+                            <p id="resObs" class="text-sm font-medium text-amber-800 dark:text-amber-200"></p>
+                        </div>
+                    </div>
+                    <!-- Seção de Outras Opções / Sugestões no Estoque -->
+                    <div id="otherMatchesSection" class="hidden pt-2">
+                        <p class="text-[11px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+                            Outras opções / Sugestões parecidas no estoque
+                        </p>
+                        <div id="otherMatchesList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Barra de Progresso Geral de Soldagem -->
+        <section id="progressSection" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+            <div class="flex items-center justify-between text-xs font-bold mb-2">
+                <span class="uppercase tracking-wider text-slate-500 dark:text-slate-400">Progresso de Soldagem da Placa</span>
+                <span id="progressPercentText" class="font-mono text-emerald-500">0% (0/0)</span>
+            </div>
+            <div class="w-full h-3 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+                <div id="progressBarFill" class="h-full bg-emerald-500 transition-all duration-300 rounded-full" style="width: 0%"></div>
+            </div>
+        </section>
+
+        <!-- Tabela Completa da BOM & Progresso de Soldagem -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+            <!-- Barra de Ferramentas e Filtros -->
+            <div class="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div class="flex flex-wrap items-center gap-3">
+                    <h2 class="text-base font-extrabold tracking-tight">Lista da BOM</h2>
+                    <div class="flex items-center gap-2 text-xs font-mono">
+                        <span class="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">Total: <strong id="countTotal">0</strong></span>
+                        <span class="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">Soldados: <strong id="countSoldered">0</strong></span>
+                        <span class="px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-400">Sem Estoque: <strong id="countMissing">0</strong></span>
+                    </div>
+                </div>
+
+                <!-- Botões de Filtro -->
+                <div class="flex flex-wrap items-center gap-1.5" id="filterButtons">
+                    <button onclick="setFilter('all')" data-filter="all" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-bold transition bg-slate-900 text-white dark:bg-white dark:text-slate-900">Todos</button>
+                    <button onclick="setFilter('pending')" data-filter="pending" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-bold transition bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700">Pendentes</button>
+                    <button onclick="setFilter('soldered')" data-filter="soldered" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-bold transition bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700">Soldados</button>
+                    <button onclick="setFilter('missing')" data-filter="missing" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-bold transition bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700">Sem Estoque</button>
+                </div>
+            </div>
+
+            <!-- Tabela Responsiva -->
+            <div class="overflow-x-auto max-h-[480px] overflow-y-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead class="bg-slate-50 dark:bg-slate-950/80 sticky top-0 z-10 text-[11px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                        <tr>
+                            <th class="px-4 py-3">Status</th>
+                            <th class="px-4 py-3">Designator</th>
+                            <th class="px-4 py-3">Part Number (Comment)</th>
+                            <th class="px-4 py-3">Cód. Estoque</th>
+                            <th class="px-4 py-3">Cód. Nomus</th>
+                            <th class="px-4 py-3 text-right">Qtd. Est.</th>
+                            <th class="px-4 py-3 text-right">Ação</th>
+                        </tr>
+                    </thead>
+                    <tbody id="bomTableBody" class="divide-y divide-slate-100 dark:divide-slate-800/70 text-sm">
+                        <tr>
+                            <td colspan="7" class="px-4 py-10 text-center text-slate-400">
+                                Nenhum dado carregado ainda. Faça upload das planilhas ou carregue os dados de exemplo.
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <!-- Rodapé -->
+    <footer class="py-4 text-center text-xs text-slate-500 dark:text-slate-500 border-t border-slate-200 dark:border-slate-900">
+        Localizador de Componentes - Bancada • Processamento 100% local no navegador (sem envio de dados para servidores).
+    </footer>
+
+    <!-- Lógica da aplicação -->
+    <script src="script.js"></script>
+</body>
+</html>
